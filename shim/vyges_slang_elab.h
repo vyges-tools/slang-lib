@@ -65,6 +65,9 @@ enum {
   VYGES_SLANG_WRITE_PORT = 24,  // op = memory id; flag[0] clocked, flag[1] clock polarity; v[0] clk (one net),
                                 //   v[1] enable, v[2] address, v[3] data, v[4] the ids of the preceding write
                                 //   ports (write ports are numbered 0, 1, ... per graph, in request order)
+  VYGES_SLANG_DFFSRE = 25,      // name; v[0] clk, v[1] en, v[2] set, v[3] clear (one net each), v[4] d, v[5] q;
+                                //   flag[0] clk polarity, flag[1] set polarity, flag[2] clear polarity,
+                                //   flag[3] set over clear (the set branch comes first)
 };
 
 // Unary operator codes: slang's UnaryOperator, in its order.
@@ -106,7 +109,7 @@ typedef struct {
   int method;
   int op;
   vyges_slang_value v[6];
-  int flag[3];
+  int flag[4];
   uint64_t width;
   int64_t range[2];
   const char* name;

@@ -17,6 +17,13 @@
 #include <iterator>
 #include <vector>
 
+// The frontend's constant types (one bit, a vector of bits) are its own (`slang_frontend.h`, from
+// sv-elab 2026-11-24); the conversions to and from nets are in ir.cc.
+namespace slang_frontend {
+enum Trit : uint8_t;
+class TritVector;
+}  // namespace slang_frontend
+
 namespace ir {
 
 using NetId = uint32_t;
@@ -24,80 +31,6 @@ using NetId = uint32_t;
 inline constexpr NetId kZero = 0;
 inline constexpr NetId kOne = 1;
 inline constexpr NetId kUndef = 2;
-
-// One constant bit: 0, 1 or x. Default-constructed it is x.
-struct Trit {
-  enum State : uint8_t { kS0 = 0, kS1 = 1, kSx = 2 };
-  State raw_;
-
-  constexpr Trit() : raw_(kSx) {}
-  constexpr Trit(State s) : raw_(s) {}
-
-  constexpr bool operator==(Trit o) const { return raw_ == o.raw_; }
-  constexpr bool operator!=(Trit o) const { return raw_ != o.raw_; }
-
-  // The constant net for this bit (the state is the id).
-  constexpr NetId to_net() const { return static_cast<NetId>(raw_); }
-
-  // The bit a net stands for; a graph net reads as x.
-  static constexpr Trit from_net(NetId n) { return n <= kUndef ? Trit(static_cast<State>(n)) : Trit(kSx); }
-};
-
-inline constexpr Trit S0{Trit::kS0};
-inline constexpr Trit S1{Trit::kS1};
-inline constexpr Trit Sx{Trit::kSx};
-
-// A constant of any width, least significant bit first.
-class Const {
-  std::vector<Trit> bits_;
-
- public:
-  using const_iterator = std::vector<Trit>::const_iterator;
-
-  Const() = default;
-  // The low `width` bits of `val` sign-extended to 64 bits. A position at 64 or above reads the
-  // bit at that position modulo 64, which is what a 64-bit shift does on the targets we build for.
-  explicit Const(int val, uint64_t width) {
-    const uint64_t v = static_cast<uint64_t>(static_cast<int64_t>(val));
-    bits_.reserve(width);
-    for (uint64_t i = 0; i < width; i++) bits_.push_back((v >> (i & 63)) & 1 ? S1 : S0);
-  }
-  explicit Const(Trit t, uint64_t width) : bits_(width, t) {}
-  Const(const std::vector<Trit>& bits) : bits_(bits) {}
-
-  int size() const { return static_cast<int>(bits_.size()); }
-  bool empty() const { return bits_.empty(); }
-
-  Const extract(int offset, int length) const {
-    return Const(std::vector<Trit>(bits_.begin() + offset, bits_.begin() + offset + length));
-  }
-  void append(Const other) { bits_.insert(bits_.end(), other.bits_.begin(), other.bits_.end()); }
-  void append(Trit t) { bits_.push_back(t); }
-
-  // The low 32 bits as an integer, x reading as 0. Signed: a constant of at most 32 bits whose top
-  // bit is 1 fills the bits above it with ones.
-  int as_int(bool is_signed = false) const {
-    uint32_t r = 0;
-    const int n = size();
-    for (int i = 0; i < n && i < 32; i++)
-      if (bits_[i] == S1) r |= uint32_t{1} << i;
-    if (is_signed && n > 0 && n <= 32 && bits_[n - 1] == S1)
-      for (int i = n; i < 32; i++) r |= uint32_t{1} << i;
-    return static_cast<int>(r);
-  }
-
-  bool is_fully_undef() const {
-    for (Trit b : bits_)
-      if (b != Sx) return false;
-    return true;
-  }
-
-  void set(int i, Trit t) { bits_[i] = t; }
-  Trit operator[](int i) const { return bits_[i]; }
-  const_iterator begin() const { return bits_.begin(); }
-  const_iterator end() const { return bits_.end(); }
-  const std::vector<Trit>& bits() const { return bits_; }
-};
 
 struct Value;
 
@@ -107,21 +40,16 @@ struct Net {
 
   Net() : raw_(kUndef) {}
   Net(NetId n) : raw_(n) {}
-  Net(Trit t) : raw_(t.to_net()) {}
+  // The constant net of a bit (its state is the id).
+  Net(slang_frontend::Trit t);
 
   NetId raw() const { return raw_; }
-  Trit trit() const { return Trit::from_net(raw_); }
+  // The bit a net stands for; a graph net reads as x.
+  slang_frontend::Trit as_trit() const;
   Value repeat(uint64_t width);
 
   bool operator==(Net o) const { return raw_ == o.raw_; }
   bool operator!=(Net o) const { return raw_ != o.raw_; }
-  bool operator==(Trit t) const { return raw_ == t.to_net(); }
-  bool operator!=(Trit t) const { return raw_ != t.to_net(); }
-
-  // A constant, x included.
-  bool is_const() const { return raw_ <= kUndef; }
-  // A constant 0 or 1.
-  bool is_def() const { return raw_ == kZero || raw_ == kOne; }
 };
 
 // A writable reference to one bit of a value.
@@ -142,9 +70,7 @@ class NetProxy {
   }
   bool operator==(Net n) const { return Net(*this) == n; }
   bool operator!=(Net n) const { return Net(*this) != n; }
-  bool operator==(Trit t) const { return Net(*this) == t; }
-  bool operator!=(Trit t) const { return Net(*this) != t; }
-  Trit trit() const { return Net(*this).trit(); }
+  slang_frontend::Trit as_trit() const { return Net(*this).as_trit(); }
 };
 
 // A signal of any width: nets, least significant first.
@@ -153,19 +79,16 @@ struct Value {
 
   Value() = default;
   Value(Net bit) : nets_{bit.raw_} {}
-  Value(Trit t) : nets_{t.to_net()} {}
-  Value(Trit t, uint64_t width) : nets_(width, t.to_net()) {}
-  Value(const Const& c) {
-    nets_.reserve(c.size());
-    for (Trit t : c) nets_.push_back(t.to_net());
+  // Bits written most significant first, as in `{a, b}`.
+  Value(std::initializer_list<Net> parts) {
+    nets_.reserve(parts.size());
+    for (auto it = parts.end(); it != parts.begin();) {
+      --it;
+      nets_.push_back(it->raw_);
+    }
   }
-  // The low `width` bits of `val` as 32 bits. A position at 32 or above reads the bit at that
-  // position modulo 32, which is what a 32-bit shift does on the targets we build for.
-  explicit Value(int val, int width = 32) {
-    const uint32_t v = static_cast<uint32_t>(val);
-    nets_.reserve(width > 0 ? width : 0);
-    for (int i = 0; i < width; i++) nets_.push_back((v >> (i & 31)) & 1 ? kOne : kZero);
-  }
+  // A constant: one constant net per bit.
+  Value(const slang_frontend::TritVector& c);
   // Concatenation written most significant part first, as in `{a, b}`.
   Value(std::initializer_list<Value> parts) {
     for (auto it = parts.end(); it != parts.begin();) {
@@ -188,8 +111,8 @@ struct Value {
   }
   Value extract_end(uint64_t offset) const { return extract(offset, nets_.size() - offset); }
   void append(Net bit) { nets_.push_back(bit.raw_); }
+  void append(slang_frontend::Trit t) { nets_.push_back(Net(t).raw_); }
   void append(const NetProxy& p) { nets_.push_back(Net(p).raw_); }
-  void append(Trit t) { nets_.push_back(t.to_net()); }
   void append(Value other) { nets_.insert(nets_.end(), other.nets_.begin(), other.nets_.end()); }
   void remove(uint64_t index, uint64_t width = 1) {
     nets_.erase(nets_.begin() + index, nets_.begin() + index + width);
@@ -238,19 +161,13 @@ struct Value {
     return Net(nets_[0]);
   }
   // Every net as a bit, graph nets reading as x.
-  Const as_const() const {
-    std::vector<Trit> bits;
-    bits.reserve(nets_.size());
-    for (NetId n : nets_) bits.push_back(Trit::from_net(n));
-    return Const(bits);
-  }
+  slang_frontend::TritVector as_const() const;
   // True when any bit is the constant 1.
   bool as_bool() const {
     for (NetId n : nets_)
       if (n == kOne) return true;
     return false;
   }
-  int as_int(bool is_signed = false) const { return as_const().as_int(is_signed); }
 
   struct const_iterator {
     using iterator_category = std::input_iterator_tag;

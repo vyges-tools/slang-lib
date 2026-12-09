@@ -131,3 +131,26 @@ fn unpacked_array_written_in_a_clocked_block_is_per_word_flops_not_a_memory() {
     assert!(!text.contains("Memory {") && !text.contains("WritePort {") && !text.contains("ReadPort {"), "{text}");
     assert_eq!(r.calls.iter().filter(|c| c.contains(" Dff { name: \"$driver$m[")).count(), 4, "{text}");
 }
+
+#[test]
+fn set_reset_flop_is_one_dffsre_request() {
+    // sv-elab 2026-11-24 infers a flop with an asynchronous set and an asynchronous clear: a process
+    // with two asynchronous branches, one loading 1 and the other 0 into the same bit, is ONE request
+    // carrying clk, en (the event guard, constant 1 here), set and clear, one net each, with the set
+    // branch's priority (`set_over_clear`: the set branch comes first). Reference witness: OpenROAD
+    // b6cfa691 `sv_elaborate` on this module stops in that request (SYN-0096).
+    let mut r = Recorder::default();
+    elaborate(
+        &[],
+        Some("module top(input clk, s, r, d, output logic q); always_ff @(posedge clk or posedge s or posedge r) if (r) q <= 1'b0; else if (s) q <= 1'b1; else q <= d; endmodule\n"),
+        &[],
+        &mut r,
+    )
+    .expect("elaborates");
+    let text = r.calls.join("\n");
+    assert!(
+        text.contains("Dffsre { name: \"$driver$q\", clk: [3], en: [1], set: [4], clear: [5], d: [6], q: [7], clk_polarity: true, set_polarity: true, clear_polarity: true, set_over_clear: false }"),
+        "{text}"
+    );
+    assert!(!text.contains("Aldff"), "{text}");
+}

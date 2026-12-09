@@ -156,6 +156,9 @@ pub enum Call<'a> {
     ReadPort { memory: u32, address: &'a [u32], data: &'a [u32] },
     /// Write ports are numbered 0, 1, ... per graph in request order; `preceding` holds numbers.
     WritePort { memory: u32, preceding: &'a [u32], clocked: bool, clock_polarity: bool, clk: &'a [u32], enable: &'a [u32], address: &'a [u32], data: &'a [u32] },
+    /// A flop with an asynchronous set and an asynchronous clear (sv-elab 2026-11-24): `set_over_clear`
+    /// when the set branch comes first in the process, so it wins when both are active.
+    Dffsre { name: &'a str, clk: &'a [u32], en: &'a [u32], set: &'a [u32], clear: &'a [u32], d: &'a [u32], q: &'a [u32], clk_polarity: bool, set_polarity: bool, clear_polarity: bool, set_over_clear: bool },
 }
 
 /// An error that ends the elaboration: a message code and its text.
@@ -235,7 +238,7 @@ mod ffi {
         pub method: c_int,
         pub op: c_int,
         pub v: [Value; 6],
-        pub flag: [c_int; 3],
+        pub flag: [c_int; 4],
         pub width: u64,
         pub range: [i64; 2],
         pub name: *const c_char,
@@ -369,6 +372,19 @@ unsafe fn decode<'a>(c: &'a ffi::Call) -> Result<Call<'a>, ElabError> {
             enable: v(1),
             address: v(2),
             data: v(3),
+        },
+        25 => Call::Dffsre {
+            name,
+            clk: v(0),
+            en: v(1),
+            set: v(2),
+            clear: v(3),
+            d: v(4),
+            q: v(5),
+            clk_polarity: f(0),
+            set_polarity: f(1),
+            clear_polarity: f(2),
+            set_over_clear: f(3),
         },
         _ => return Err(bad(c)),
     })

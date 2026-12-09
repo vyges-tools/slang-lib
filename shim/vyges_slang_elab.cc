@@ -143,11 +143,8 @@ namespace {
 vyges_slang_value view(const ir::Value& v) { return {v.nets_.data(), v.nets_.size()}; }
 
 // A constant as nets 0/1/2, kept alive for the request that carries it.
-std::vector<uint32_t> nets_of(const ir::Const& c) {
-  std::vector<uint32_t> nets;
-  nets.reserve(c.size());
-  for (ir::Trit t : c) nets.push_back(t.to_net());
-  return nets;
+std::vector<uint32_t> nets_of(const TritVector& c) {
+  return ir::Value(c).nets_;
 }
 
 vyges_slang_call request(int method) {
@@ -279,7 +276,7 @@ void BackendGraphBuilder::connect(ir::Value target, ir::Value source) {
   send(c);
 }
 
-void BackendGraphBuilder::set_initialization(ir::Value signal, ir::Const init_value) {
+void BackendGraphBuilder::set_initialization(ir::Value signal, TritVector init_value) {
   const std::vector<uint32_t> init = nets_of(init_value);
   vyges_slang_call c = request(VYGES_SLANG_SET_INIT);
   c.v[0] = view(signal);
@@ -337,7 +334,7 @@ ir::WritePort* BackendGraphBuilder::add_write_port(ir::Memory* memory, std::span
 }
 
 void BackendGraphBuilder::add_memory_init(ir::Memory* memory, uint64_t bit_offset, bool big_endian,
-                                          ir::Const data) {
+                                          TritVector data) {
   const std::vector<uint32_t> bits = nets_of(data);
   vyges_slang_call c = request(VYGES_SLANG_MEMORY_INIT);
   c.op = static_cast<int>(number_of(memories_, memory));
@@ -470,6 +467,26 @@ void BackendGraphBuilder::add_aldffe(std::string_view name, const ir::Net clk, c
   c.flag[0] = clk_polarity;
   c.flag[1] = en_polarity;
   c.flag[2] = aload_polarity;
+  send(c);
+}
+
+void BackendGraphBuilder::add_dffsre(std::string_view name, const ir::Net clk, const ir::Net en,
+                                     const ir::Net set, const ir::Net clear, const ir::Value& d,
+                                     const ir::Value& q, bool clk_polarity, bool set_polarity,
+                                     bool clear_polarity, bool set_over_clear) {
+  const ir::Value clk_v(clk), en_v(en), set_v(set), clear_v(clear);
+  vyges_slang_call c = request(VYGES_SLANG_DFFSRE);
+  set_name(c, name);
+  c.v[0] = view(clk_v);
+  c.v[1] = view(en_v);
+  c.v[2] = view(set_v);
+  c.v[3] = view(clear_v);
+  c.v[4] = view(d);
+  c.v[5] = view(q);
+  c.flag[0] = clk_polarity;
+  c.flag[1] = set_polarity;
+  c.flag[2] = clear_polarity;
+  c.flag[3] = set_over_clear;
   send(c);
 }
 

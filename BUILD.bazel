@@ -19,6 +19,7 @@ cc_library(
     name = "elab",
     srcs = [
         "shim/elab/backend_builder.h",
+        "shim/elab/ir.cc",
         "shim/elab/ir.h",
         "shim/elab/log_stubs.h",
         "shim/vyges_slang_elab.cc",

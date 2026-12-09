@@ -14,10 +14,11 @@ module(
     version = "0.1.0",
 )
 
-# From OpenROAD pin f11b4276 the reference takes the frontend from the BCR module sv-elab 2026-11-09, which
-# brings sv-lang 12.1.0; we take the same module, so slang is the one the reference links.
-bazel_dep(name = "sv-elab", version = "2026-11-09")
-bazel_dep(name = "sv-lang", version = "12.1.0")
+# At OpenROAD pin b6cfa691 the reference takes the frontend from the BCR module sv-elab 2026-11-24, which
+# brings sv-lang 12.1.0.bcr.1 (its own single_version_override); we take the same module, so slang is the
+# one the reference links. (The reference dropped its own single_version_override on sv-elab at this pin.)
+bazel_dep(name = "sv-elab", version = "2026-11-24")
+bazel_dep(name = "sv-lang", version = "12.1.0.bcr.1")
 bazel_dep(name = "rules_cc", version = "0.2.22")
 
 # ⛔ THE TRANSITIVE SET IS PINNED TOO (Bazel's MVS takes the highest version anything asks for).

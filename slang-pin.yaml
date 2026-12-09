@@ -4,21 +4,16 @@
 # ⛔ Bump deliberately (manual), never to "latest". Elaboration, diagnostics and their order depend
 # on slang's exact source and compiler.
 slang:
-  module: "12.1.0"                     # BCR `sv-lang`, as resolved by the reference at OpenROAD f11b4276 (via sv-elab 2026-11-09)
-  why: "the slang the reference synthesis frontend built on until OpenROAD 68012c6676f (2026-10-18). ⚠️ BEHIND THE PIN: at 4155ac31 the reference takes slang through the BCR module sv-elab 2026-10-13 (slang 12.0, 545f88b); moves at the next repin"
+  module: "12.1.0.bcr.1"               # BCR `sv-lang`, as resolved by the reference at OpenROAD b6cfa691 (via sv-elab 2026-11-24; same v12.1 source, BCR overlay only)
+  why: "the slang the reference synthesis frontend links at OpenROAD b6cfa691 (sv-elab 2026-11-24 asks it and overrides it to this version)"
   patches: []
-transitive:                      # as the reference's Bazel graph resolves them (MODULE.bazel)
-  boost.unordered: "1.89.0.bcr.2"  # its BOOST_VERSION; slang asks 1.87.0
+transitive:                      # as the reference's Bazel graph resolves them (MODULE.bazel.lock at b6cfa691)
+  boost.unordered: "1.90.0.bcr.1"  # slang asks 1.87.0
   fmt: "12.1.0"                    # slang asks 12.0.0
-# ⚠️ repin-f11b4276 branch (2026-11-21): MODULE.bazel takes BCR sv-elab 2026-11-09 + sv-lang 12.1.0 (the
-# reference's pair at OpenROAD f11b4276); shim/elab re-ported to its backend interface (aldffe, blackbox
-# instantiation, memories by number, Net clocks), slang 12 syntax lists, internal errors -> 73/74. The entry
-# below still describes main until the branch merges with the pin.
-sv-elab:                         # the synthesis frontend (MODULE.bazel http_archive `sv_elab`)
-  source: "povik/yosys-slang @ 82effc8d9541be69e1ed3ec44759a4449f5d9247"   # renamed sv-elab upstream
-  sha256: "ea31b4a205ebb1fe5ec3789bcd66f21f4975e73c0901622af667f843b833ff10"
-  why: "the reference synthesis engine's submodule until OpenROAD 68012c6676f (2026-10-18). ⚠️ BEHIND THE PIN: 4155ac31 has 3e152133 (204 mainline commits; 82effc8 is on a side branch). Folded into the next repin, shim/elab re-ported once"
-  built: "src/*.cc with SLANG_NO_YOSYS + SLANG_MUX_LOWERING; netlist types, backend, logging and driver are ours (shim/elab, shim/vyges_slang_elab.cc)"
+sv-elab:                         # the synthesis frontend (MODULE.bazel `bazel_dep` sv-elab, BCR)
+  module: "2026-11-24"           # povik/sv-elab release 2026-11-24 (commit 35b689f), as the reference at OpenROAD b6cfa691
+  why: "the reference synthesis engine compiles @sv-elab//:common_srcs against its own backend (openroad/syn/src/elab); we compile the same sources against ours"
+  built: "src/*.cc with SLANG_NO_YOSYS + SLANG_MUX_LOWERING; netlist types, backend, logging and driver are ours (shim/elab, shim/vyges_slang_elab.cc). From 2026-11-24 the frontend folds constant operators itself (calculate.cc)"
   file_prefix: "third-party/slang-elab/ (-fmacro-prefix-map): __FILE__ in its errors reads as the reference build's"
 toolchain:
   bazel: "9.1.1"                 # .bazelversion
