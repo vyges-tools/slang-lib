@@ -154,3 +154,19 @@ fn set_reset_flop_is_one_dffsre_request() {
     );
     assert!(!text.contains("Aldff"), "{text}");
 }
+
+#[test]
+fn the_frontends_own_diagnostics_are_reported_and_stop_the_elaboration() {
+    // From OpenROAD b6cfa691 the driver installs the frontend's diagnostic texts and severities
+    // (sv-elab `diag::setup_messages`) right after its options are added. Without them slang gives a
+    // code it does not know the severity Ignored, so every frontend diagnostic was dropped and the
+    // elaboration went on. Reference witness (`sv_elaborate` at the pin): three asynchronous load
+    // branches print "process has 3 asynchronous load branches, at most 2 are supported" and a
+    // `fork` in a clocked block "unsynthesizable feature", each as an error, and both fail.
+    let three = "module top(input clk, a, b, c, d, output logic q);\n  always_ff @(posedge clk or posedge a or posedge b or posedge c)\n    if (a) q <= 1'b0; else if (b) q <= 1'b1; else if (c) q <= 1'b0; else q <= d;\nendmodule\n";
+    let fork = "module top(input clk, x, output reg y);\n  always @(posedge clk) begin fork y <= x; join end\nendmodule\n";
+    for src in [three, fork] {
+        let mut r = Recorder::default();
+        assert_eq!(elaborate(&[], Some(src), &[], &mut r), Err(Failure::Failed), "{src}");
+    }
+}

@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "backend_builder.h"
+#include "diag.h"
 #include "log_stubs.h"
 #include "slang/ast/Compilation.h"
 #include "slang/ast/Expression.h"
@@ -628,6 +629,10 @@ std::optional<std::string> elaborate(int argc, const char* const* argv, const ch
 
   SynthesisSettings settings;
   settings.addOptions(driver.cmdLine);
+
+  // The frontend's own diagnostic texts and severities, installed where the reference's driver
+  // installs them (OpenROAD b6cfa691). Without them slang treats a code it does not know as Ignored.
+  slang_frontend::diag::setup_messages(driver.diagEngine);
 
   if (inline_text) {
     driver.sourceLoader.addBuffer(driver.sourceManager.assignText("<inline>", std::string_view(inline_text)));
