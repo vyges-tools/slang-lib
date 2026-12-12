@@ -674,15 +674,26 @@ std::optional<std::string> elaborate(int argc, const char* const* argv, const ch
   try {
     HierarchyQueue hqueue;
     NetlistContext netlist(std::make_unique<BackendGraphBuilder>(bridge, 0), settings, *compilation, *tops[0]);
+    // The frontend's own diagnostics, per netlist: sorted, each once.
+    auto issue = [&driver](NetlistContext& n) {
+      Diagnostics diags;
+      diags.append_range(n.issued_diagnostics);
+      diags.sort(driver.sourceManager);
+      for (size_t i = 0; i < diags.size(); i++) {
+        if (i > 0 && diags[i] == diags[i - 1]) continue;
+        driver.diagEngine.issue(diags[i]);
+      }
+    };
     populate_netlist(hqueue, netlist);
-
-    // The frontend's own diagnostics: sorted, each once.
-    Diagnostics diags;
-    diags.append_range(netlist.issued_diagnostics);
-    diags.sort(driver.sourceManager);
-    for (size_t i = 0; i < diags.size(); i++) {
-      if (i > 0 && diags[i] == diags[i - 1]) continue;
-      driver.diagEngine.issue(diags[i]);
+    issue(netlist);
+    // A module the frontend did not dissolve (one with an inout port connection) is queued with
+    // its own graph; each is populated in queue order, the queue growing as they are, as the
+    // frontend's Yosys driver drains it (yosys_plugin/driver.cc). Not in the reference's driver:
+    // its backend refuses the first such instance (97). Needed by vyges-syn divergence D6.
+    for (size_t i = 0; i < hqueue.queue.size(); i++) {
+      NetlistContext& kept = *hqueue.queue[i];
+      populate_netlist(hqueue, kept);
+      issue(kept);
     }
     if (!driver.reportDiagnostics(/*quiet=*/false)) return {};
     return std::string(tops[0]->name);

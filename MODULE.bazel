@@ -18,6 +18,19 @@ module(
 # brings sv-lang 12.1.0.bcr.1 (its own single_version_override); we take the same module, so slang is the
 # one the reference links. (The reference dropped its own single_version_override on sv-elab at this pin.)
 bazel_dep(name = "sv-elab", version = "2026-11-24")
+
+# ⛔ CARRIED PATCH (not the reference): the frontend's Yosys-less add_instance lowering evaluates an
+# inout port connection as an expression; slang gives it as an assignment, as an output's, so a
+# kept instance with an inout port stops on an internal error (procedural != nullptr). The patch
+# takes it with connection_lhs, as the frontend's Yosys and blackbox paths already do. Needed by
+# vyges-syn divergence D6 (kept instances inlined); the reference refuses such an instance first
+# (97) and never reaches it. Kept in-house, not offered upstream (decision 2026-12-12).
+single_version_override(
+    module_name = "sv-elab",
+    patch_strip = 1,
+    patches = ["//bazel:sv-elab-inout-instance.patch"],
+    version = "2026-11-24",
+)
 bazel_dep(name = "sv-lang", version = "12.1.0.bcr.1")
 bazel_dep(name = "rules_cc", version = "0.2.22")
 

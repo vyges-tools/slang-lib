@@ -14,6 +14,7 @@ sv-elab:                         # the synthesis frontend (MODULE.bazel `bazel_d
   module: "2026-11-24"           # povik/sv-elab release 2026-11-24 (commit 35b689f), as the reference at OpenROAD b6cfa691
   why: "the reference synthesis engine compiles @sv-elab//:common_srcs against its own backend (openroad/syn/src/elab); we compile the same sources against ours"
   built: "src/*.cc with SLANG_NO_YOSYS + SLANG_MUX_LOWERING; netlist types, backend, logging and driver are ours (shim/elab, shim/vyges_slang_elab.cc). From 2026-11-24 the frontend folds constant operators itself (calculate.cc) and the driver installs its diagnostic messages (diag::setup_messages), as the reference driver does"
+  patches: ["bazel/sv-elab-inout-instance.patch"]   # 2026-12-12: an inout connection of a kept instance taken with connection_lhs (vyges-syn D6); kept in-house, not offered upstream
   file_prefix: "third-party/slang-elab/ (-fmacro-prefix-map): __FILE__ in its errors reads as the reference build's"
 toolchain:
   bazel: "9.1.1"                 # .bazelversion

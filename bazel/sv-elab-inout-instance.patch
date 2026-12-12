@@ -1,0 +1,16 @@
+--- a/src/slang_frontend.cc
++++ b/src/slang_frontend.cc
+@@ -2744,7 +2744,12 @@
+ 				}
+ 				case ast::ArgumentDirection::InOut:
+ 					dir = BackendGraphBuilderBase::PortConnection::kInOut;
+-					sig = netlist.eval(expr);
++					// An inout connection is an assignment, as an output's is: take it the way
++					// the Yosys path and the blackbox path take it.
++					if (ast::AssignmentExpression::isKind(expr.kind))
++						sig = netlist.eval.connection_lhs(expr.as<ast::AssignmentExpression>());
++					else
++						sig = netlist.eval(expr);
+ 					break;
+ 				default:
+ 					continue;
